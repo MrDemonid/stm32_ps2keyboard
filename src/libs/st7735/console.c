@@ -32,6 +32,15 @@ void con_clear(void) {
     lcd_FillScreen(background);
 }
 
+
+static bool next_line(void) {
+    curX = 0;
+    curY += getFontHeight();
+    if (isOutY())
+        return false;
+    return true;
+}
+
 size_t con_write(const char* buf, size_t len) {
     if (!buf || !len)
         return 0;
@@ -40,11 +49,10 @@ size_t con_write(const char* buf, size_t len) {
     while (len--) {
         char curChar = *buf++;
         count++;
-        switch (*buf) {
+        switch (*buf)
+            {
             case '\n':
-                curX = 0;
-                curY += getFontHeight();
-                if (isOutY())
+                if (!next_line())
                     return count;
                 break;
 
@@ -55,9 +63,7 @@ size_t con_write(const char* buf, size_t len) {
             case '\t':
                 curX += getCharWidth(' ') * TAB_SIZE;
                 if (curX >= width) {
-                    curX = 0;
-                    curY += getFontHeight();
-                    if (isOutY())
+                    if (!next_line())
                         return count;
                 }
                 break;
@@ -65,9 +71,7 @@ size_t con_write(const char* buf, size_t len) {
             default:
                 curX += fillCharXY(curX, curY, curChar, color, background);
                 if (curX >= width) {
-                    curX = 0;
-                    curY += getFontHeight();
-                    if (isOutY())
+                    if (!next_line())
                         return count;
                 }
         }

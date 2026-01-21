@@ -68,7 +68,7 @@ WEAK size_t _read(int file, char *ptr, size_t len)
 {
     if (file == STDIN_FILENO)
         if (current_dev && current_dev->read)
-            return uart_read(ptr, len);
+            return current_dev->read(ptr, len);
     return -1;
 }
 

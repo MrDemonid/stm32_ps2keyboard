@@ -14,6 +14,7 @@ add_executable(ps2keyboard.elf
         src/libs/st7735/fonts.c
         src/libs/st7735/console.c
         src/libs/gpio.h
+        src/sys/freq.c
 )
 
 target_compile_definitions(ps2keyboard.elf PRIVATE
