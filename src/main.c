@@ -60,7 +60,7 @@ void init_hardware(void) {
     setvbuf(stderr, NULL, _IONBF, 0);
     // переопределяем ввод/вывод
     io_set_device(DEV_COMBO);       // input - UART, output - ST7735
-    printf("Start at %lu Hz\n", SystemCoreClock);
+    printf("Start at %lu MHz\n", SystemCoreClock / 1000 / 1000);
     // подключаем клавиатуру
     ps2_init();
     // настраиваем светодиод и кнопку

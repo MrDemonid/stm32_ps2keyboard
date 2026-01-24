@@ -48,26 +48,33 @@ and output is displayed on the screen.
 ---
 
 
-## Setup
+## Build and flashing.
 
-The code is written using **CMSIS** without third-party libraries, so it can be used with any **IDE**.
+The code is written using **CMSIS**, without third-party libraries, therefore it can be
+used with any **IDE**.
 
-### Project setup:
-- Install the `arm-gnu-toolchain` (I used version 14.2)
-- Set the toolchain path in `cmake/arm-toolchain.cmake` using the **TOOLCHAIN_PATH** variable
-- The `cmsis/` folder contains all required **CMSIS** files from the `cmsis-device-f1` and `CMSIS_5-develop` packages
+In this case, the `arm-gnu-toolchain` version 14.2 was used, **CLion** as the IDE and
+**OpenOCD** for flashing the microcontroller and debugging via the SWD interface. **CLion**
+will automatically pick up **CMakePresets.json** and create the corresponding build profile
+for the project.
+The custom `Flash` target in **CMakeLists.txt** allows flashing the microcontroller via the menu
+`Build->Build 'Flash'`.
 
-### IDE setup (my case: **CLion**):  
-In `Settings -> Build, Execution, Deployment -> CMake`:
-- Select **MinGW** (or **gcc** on Linux)
-- Set the CMake toolchain: `-DCMAKE_TOOLCHAIN_FILE=cmake/arm-toolchain.cmake`
 
-After that, **CLion** will use ARM tools to build the project.
+### Debugging.
 
----
+Debugging is performed using the OpenOCD server. To do this, in
+`Run/Debug Configurations->Edit Configurations`
+add a new configuration based on the `Embedded GDB Server` template:
+- name: <profile name>
+- **Target**: <target> (which will build the project)
+- **Executable binary**: name of the executable file (it is better to use *.elf)
+- **Debugger**: specify arm-none-eabi-gdb.exe from the toolchain
+- **'target remote' args**: localhost:3333
+- **GDB Server**: openocd.exe
+- **GDB Server args**: -f openocd/stm32f103_debug.cfg
 
-### Flashing
-
-The `CMakeLists.txt` is configured for `STM32_Programmer_CLI.exe` (from **STM32CubeProgrammer**).  
-Alternatively, lighter tools can be used (**OpenOCD**, **st-flash**, etc.).  
-It is generally better to set flashing as a separate tool, but this depends heavily on the IDE used.
+With some drivers, the debugger cannot correctly reset the microcontroller (or the NRST line
+is not used at all). In this case, after starting the program, it is necessary to perform a
+hardware reset of the microcontroller, after which the debugger will take control and start
+executing the code.

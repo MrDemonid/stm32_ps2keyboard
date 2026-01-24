@@ -1,6 +1,5 @@
 #pragma once
 
-#include <assert.h>
 #include <stdint.h>
 
 #include "stm32f1xx.h"
@@ -61,18 +60,18 @@ static inline void gpio_config(GPIO_TypeDef *port, uint8_t pin, gpio_mode_t mode
 {
     volatile uint32_t *cr;
 
-    assert(mode != GPIO_MODE_INVALID);      // этот режим в даташите зарезервирован.
+    if (mode != GPIO_MODE_INVALID) {        // этот режим в даташите зарезервирован.
+        if (pin < 8) {
+            cr = &port->CRL;
+        } else {
+            pin -= 8;
+            cr = &port->CRH;
+        }
 
-    if (pin < 8) {
-        cr = &port->CRL;
-    } else {
-        pin -= 8;
-        cr = &port->CRH;
+        const uint32_t shift = pin * 4;
+        *cr &= ~(0x0FU << shift);
+        *cr |=  ((uint32_t) mode << shift);
     }
-
-    const uint32_t shift = pin * 4;
-    *cr &= ~(0x0FU << shift);
-    *cr |=  ((uint32_t) mode << shift);
 }
 
 /**
