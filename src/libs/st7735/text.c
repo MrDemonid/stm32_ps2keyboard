@@ -14,7 +14,6 @@ font_config_t font_current;
 
 void setFont(const unsigned char *font_table, uint8_t width, uint8_t height, uint8_t start_char, uint8_t end_char, font_table_type_t type)
 {
-    // Supports variable width fonts
     font_current.installed = true;
     font_current.font_table = font_table;
     font_current.width = width;
@@ -37,7 +36,7 @@ uint8_t fillCharXY(uint8_t x, uint8_t y, uint8_t c, uint16_t color, uint16_t bac
     if (font_current.table_type == BITSTD)
     {
         ptr = font_current.font_table + ((c - font_current.start_char) * font_current.height);
-        drawDataStart(x, y, font_current.width, font_current.height);
+        lcd_DrawDataStart(x, y, font_current.width, font_current.height);
         for (j = 0; j < font_current.height; j++)
         {
             if (y+j >= ScrHeight)
@@ -48,20 +47,20 @@ uint8_t fillCharXY(uint8_t x, uint8_t y, uint8_t c, uint16_t color, uint16_t bac
                 if (x+i >= ScrWidth)
                     break;
                 if (dat & 0x80)
-                    drawDataNextW(color);
+                    lcd_DrawDataNextW(color);
                 else
-                    drawDataNextW(background);
+                    lcd_DrawDataNextW(background);
                 dat <<= 1;
             }
         }
-        drawDataFinish();
+        lcd_DrawDataFinish();
         return font_current.width;
 
     } else if (font_current.table_type == STANG) { // TODO !!!! use handler here !!!!!!!!!!!!!!!!
         // Font table in Pascal Stang format (single byte height with with no width specifier)
         // Maximum height of 8 bits only
 
-        drawDataStart(x, y, font_current.width, font_current.height);
+        lcd_DrawDataStart(x, y, font_current.width, font_current.height);
 
         for (j = 0; j < font_current.height; j++)
         {
@@ -73,12 +72,12 @@ uint8_t fillCharXY(uint8_t x, uint8_t y, uint8_t c, uint16_t color, uint16_t bac
                 if (x+i >= ScrWidth || y+j >= ScrHeight)
                     return 0;
                 if (dat & (1 <<j))
-                    drawDataNextW(color);
+                    lcd_DrawDataNextW(color);
                 else
-                    drawDataNextW(background);
+                    lcd_DrawDataNextW(background);
             }
         }
-        drawDataFinish();
+        lcd_DrawDataFinish();
         // Always return how many pixels of width were written. Here for "stang" format fonts, it is always fixed
         return font_current.width;
 
@@ -104,7 +103,7 @@ uint8_t fillCharXY(uint8_t x, uint8_t y, uint8_t c, uint16_t color, uint16_t bac
         var_width = *ptr++;
         if (x+var_width >= ScrWidth || y+font_current.height >= ScrHeight)
             return 0;
-        drawDataStart(x, y, var_width, bytes_high*8);
+        lcd_DrawDataStart(x, y, var_width, bytes_high*8);
         for (j = 0; j < bytes_high; j++)
         {
             for (cbit = 0; cbit < 8; cbit++)
@@ -118,13 +117,13 @@ uint8_t fillCharXY(uint8_t x, uint8_t y, uint8_t c, uint16_t color, uint16_t bac
 
                     dat = *(ptr + i*bytes_high + j);
                         if (dat & (1 << cbit))
-                            drawDataNextW(color);
+                            lcd_DrawDataNextW(color);
                         else
-                            drawDataNextW(background);
+                            lcd_DrawDataNextW(background);
                 }
             }
         }
-        drawDataFinish();
+        lcd_DrawDataFinish();
         return var_width;
     } else {
         // Don't recognise the font table

@@ -3,29 +3,33 @@
 
 static volatile uint32_t ticks_ms;
 
-
+#ifndef INC_FREERTOS_H
 void SysTick_Handler(void)
 {
     ticks_ms++;
 }
 
-void timebase_init(void)
+void sysTick_init(void)
 {
-    SystemCoreClockUpdate();
     ticks_ms = 0;
     SysTick->LOAD = (SystemCoreClock / 1000UL) - 1;
     SysTick->VAL  = 0;
     SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_TICKINT_Msk | SysTick_CTRL_ENABLE_Msk;
 }
 
-uint32_t time_ms(void)
+uint32_t tick_ms(void)
 {
     return ticks_ms;
 }
+#endif
 
 
-void dwt_init(void)
+void timebase_init(void)
 {
+    SystemCoreClockUpdate();
+#ifndef INC_FREERTOS_H
+    sysTick_init();
+#endif
     if (!(CoreDebug->DEMCR & CoreDebug_DEMCR_TRCENA_Msk))
         CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
     DWT->CYCCNT = 0;
@@ -34,7 +38,6 @@ void dwt_init(void)
 
 void delay_ms(uint32_t ms)
 {
-
     uint32_t start = DWT->CYCCNT;
     uint32_t cycles = (SystemCoreClock / 1000UL) * (ms < TIMEBASE_MAX_DELAY_MS ? ms: TIMEBASE_MAX_DELAY_MS);
     while ((DWT->CYCCNT - start) < cycles);

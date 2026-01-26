@@ -1,23 +1,38 @@
-/* vim: set ai et ts=4 sw=4: */
+/* st7735.h */
 #pragma once
 
+#include <stdint.h>
 #include "../gpio.h"
 
-//#include "fonts.h"
-
-//#define NoBoundaryCheck           // отключает проверку координат
-
-// Color definitions
 /*
-#define ST7735_BLACK   0x0000
-#define ST7735_BLUE    0x001F
-#define ST7735_RED     0xF800
-#define ST7735_GREEN   0x07E0
-#define ST7735_CYAN    0x07FF
-#define ST7735_MAGENTA 0xF81F
-#define ST7735_YELLOW  0xFFE0
-#define ST7735_WHITE   0xFFFF
-*/
+ * Настройки модуля
+ */
+#define ST7735_IS_160X128
+// #define ST7735_IS_128X128
+// #define ST7735_IS_160X80
+
+#define SPI_PORT_LCD 2          // use SPI2
+
+
+/*
+ * Color definitions
+ */
+typedef enum {
+    COLORSPACE_RGB = 0,
+    COLORSPACE_GBR = 1
+} colorspace_t;
+
+/*
+ * Screen orientation definitions
+ */
+typedef enum {
+    LCD_PORTRAIT = 0,
+    LCD_LANDSCAPE_LEFT = 1,
+    LCD_PORTRAIT_INVERTED = 2,
+    LCD_LANDSCAPE_RIGHT = 3
+} lcd_orientation_t;
+
+
 #define COLOR565(r, g, b) (((r & 0xF8) << 8) | ((g & 0xFC) << 3) | ((b & 0xF8) >> 3))
 
 
@@ -40,18 +55,12 @@
 
 
 
-
-
-
-#define _SPI_PORT 2
-#include <stdint.h>
-
-#if _SPI_PORT == 1
+#if SPI_PORT_LCD == 1
         #define SPI_PORT      SPI1
         #define SPI_SCK_PIN   5U        // PA5
         #define SPI_MOSI_PIN  7U        // PA7
         #define SPI_GPIO_PORT GPIOA
-  #elif _SPI_PORT == 2
+  #elif SPI_PORT_LCD == 2
         #define SPI_PORT      SPI2
         #define SPI_SCK_PIN   13U       // PB13
         #define SPI_MOSI_PIN  15U       // PB15
@@ -63,7 +72,6 @@
         #define SPI_GPIO_PORT GPIOB
 #endif
 
-
 #define ST7735_RST_PORT      GPIOB
 #define ST7735_RST_PIN       2U
 #define ST7735_CS_PORT       GPIOB
@@ -72,199 +80,66 @@
 #define ST7735_A0_PIN        0U
 
 
-
-// AliExpress/eBay 1.8" display, default orientation
-/*
-#define ST7735_IS_160X128 1
-#define LCD_WIDTH  128
-#define LCD_HEIGHT 160
-#define LCD_DELTA_X 0
-#define LCD_DELTA_Y 0
-#define ST7735_ROTATION (ST7735_MADCTL_MX | ST7735_MADCTL_MY)
-*/
-
-// AliExpress/eBay 1.8" display, rotate right
-/*
-#define ST7735_IS_160X128 1
-#define LCD_WIDTH  160
-#define LCD_HEIGHT 128
-#define LCD_DELTA_X 0
-#define LCD_DELTA_Y 0
-#define ST7735_ROTATION (ST7735_MADCTL_MY | ST7735_MADCTL_MV)
-*/
-
-// AliExpress/eBay 1.8" display, rotate left
-/*
-#define ST7735_IS_160X128 1
-#define LCD_WIDTH  160
-#define LCD_HEIGHT 128
-#define LCD_DELTA_X 0
-#define LCD_DELTA_Y 0
-#define ST7735_ROTATION (ST7735_MADCTL_MX | ST7735_MADCTL_MV)
-*/
-
-// AliExpress/eBay 1.8" display, upside down
-/*
-#define ST7735_IS_160X128 1
-#define LCD_WIDTH  128
-#define LCD_HEIGHT 160
-#define LCD_DELTA_X 0
-#define LCD_DELTA_Y 0
-#define ST7735_ROTATION (0)
-*/
-
-// WaveShare ST7735S-based 1.8" display, default orientation
-/*
-#define ST7735_IS_160X128 1
-#define LCD_WIDTH  128
-#define LCD_HEIGHT 160
-#define LCD_DELTA_X 2
-#define LCD_DELTA_Y 1
-#define ST7735_ROTATION (ST7735_MADCTL_MX | ST7735_MADCTL_MY | ST7735_MADCTL_RGB)
-*/
-
-// WaveShare ST7735S-based 1.8" display, rotate right
-/*
-#define ST7735_IS_160X128 1
-#define LCD_WIDTH  160
-#define LCD_HEIGHT 128
-#define LCD_DELTA_X 1
-#define LCD_DELTA_Y 2
-#define ST7735_ROTATION (ST7735_MADCTL_MY | ST7735_MADCTL_MV | ST7735_MADCTL_RGB)
-*/
-
-// WaveShare ST7735S-based 1.8" display, rotate left
-/*
-#define ST7735_IS_160X128 1
-#define LCD_WIDTH  160
-#define LCD_HEIGHT 128
-#define LCD_DELTA_X 1
-#define LCD_DELTA_Y 2
-#define ST7735_ROTATION (ST7735_MADCTL_MX | ST7735_MADCTL_MV | ST7735_MADCTL_RGB)
-*/
-
-// WaveShare ST7735S-based 1.8" display, upside down
-/*
-#define ST7735_IS_160X128 1
-#define LCD_WIDTH  128
-#define LCD_HEIGHT 160
-#define LCD_DELTA_X 2
-#define LCD_DELTA_Y 1
-#define ST7735_ROTATION (ST7735_MADCTL_RGB)
-*/
-
-
-
-// 1.44" display, default orientation
-/*
-#define ST7735_IS_128X128 1
-#define LCD_WIDTH  128
-#define LCD_HEIGHT 128
-#define LCD_GRAMWIDTH 128
-#define LCD_GRAMHEIGH 128     //160
-#define LCD_NORM_X    2
-#define LCD_NORM_Y    1
-#define LCD_RIGHT_X   3
-#define LCD_RIGHT_Y   2
-#define LCD_UPSIDE_X  2
-#define LCD_UPSIDE_Y  3
-#define LCD_LEFT_X    1
-#define LCD_LEFT_Y    2
-*/
-
-// 1.8" display, default orientation
-#define ST7735_IS_160X128 1
-#define LCD_WIDTH         128
-#define LCD_HEIGHT        160
-#define LCD_GRAMWIDTH     128
-#define LCD_GRAMHEIGH     160
-#define LCD_NORM_X    0
-#define LCD_NORM_Y    0
-#define LCD_RIGHT_X   0
-#define LCD_RIGHT_Y   0
-#define LCD_UPSIDE_X  0
-#define LCD_UPSIDE_Y  0
-#define LCD_LEFT_X    0
-#define LCD_LEFT_Y    0
-
-
-
-
-
-// 1.44" display, rotate right
-/*
-#define ST7735_IS_128X128 1
-#define LCD_WIDTH  128
-#define LCD_HEIGHT 128
-#define LCD_DELTA_X 3
-#define LCD_DELTA_Y 2
-#define ST7735_ROTATION (ST7735_MADCTL_MY | ST7735_MADCTL_MV | ST7735_MADCTL_BGR)
-*/
-
-// 1.44" display, rotate left
-/*
-#define ST7735_IS_128X128 1
-#define LCD_WIDTH  128
-#define LCD_HEIGHT 128
-#define LCD_DELTA_X 1
-#define LCD_DELTA_Y 2
-#define ST7735_ROTATION (ST7735_MADCTL_MX | ST7735_MADCTL_MV | ST7735_MADCTL_BGR)
-*/
-
-// 1.44" display, upside down
-/*
-#define ST7735_IS_128X128 1
-#define LCD_WIDTH  128
-#define LCD_HEIGHT 128
-#define LCD_DELTA_X 2
-#define LCD_DELTA_Y 1
-#define ST7735_ROTATION (ST7735_MADCTL_BGR)
-*/
-
-// mini 160x80 display (it's unlikely you want the default orientation)
-/*
-#define ST7735_IS_160X80 1
-#define LCD_DELTA_X 26
-#define LCD_DELTA_Y 1
-#define LCD_WIDTH  80
-#define LCD_HEIGHT 160
-#define ST7735_ROTATION (ST7735_MADCTL_MX | ST7735_MADCTL_MY | ST7735_MADCTL_BGR)
-*/
-
-// mini 160x80, rotate left
-/*
-#define ST7735_IS_160X80 1
-#define LCD_DELTA_X 1
-#define LCD_DELTA_Y 26
-#define LCD_WIDTH  160
-#define LCD_HEIGHT 80
-#define ST7735_ROTATION (ST7735_MADCTL_MX | ST7735_MADCTL_MV | ST7735_MADCTL_BGR)
-*/
-
-// mini 160x80, rotate right
-/*
-#define ST7735_IS_160X80 1
-#define LCD_DELTA_X 1
-#define LCD_DELTA_Y 26
-#define LCD_WIDTH  160
-#define LCD_HEIGHT 80
-#define ST7735_ROTATION (ST7735_MADCTL_MY | ST7735_MADCTL_MV | ST7735_MADCTL_BGR)
-*/
+#ifdef ST7735_IS_160X128
+    #define LCD_WIDTH           128
+    #define LCD_HEIGHT          160
+    #define LCD_GRAMWIDTH       128
+    #define LCD_GRAMHEIGH       160
+    #define LCD_NORM_X          0
+    #define LCD_NORM_Y          0
+    #define LCD_RIGHT_X         0
+    #define LCD_RIGHT_Y         0
+    #define LCD_UPSIDE_X        0
+    #define LCD_UPSIDE_Y        0
+    #define LCD_LEFT_X          0
+    #define LCD_LEFT_Y          0
+#elif ST7735_IS_128X128
+    #define LCD_WIDTH           128
+    #define LCD_HEIGHT          128
+    #define LCD_GRAMWIDTH       128
+    #define LCD_GRAMHEIGH       128
+    #define LCD_NORM_X          2
+    #define LCD_NORM_Y          1
+    #define LCD_RIGHT_X         3
+    #define LCD_RIGHT_Y         2
+    #define LCD_UPSIDE_X        2
+    #define LCD_UPSIDE_Y        3
+    #define LCD_LEFT_X          1
+    #define LCD_LEFT_Y          2
+#elif ST7735_IS_160X80
+    #define LCD_WIDTH           160
+    #define LCD_HEIGHT          80
+    #define LCD_GRAMWIDTH       160
+    #define LCD_GRAMHEIGH       80
+    #define LCD_NORM_X          2
+    #define LCD_NORM_Y          1
+    #define LCD_RIGHT_X         3
+    #define LCD_RIGHT_Y         2
+    #define LCD_UPSIDE_X        2
+    #define LCD_UPSIDE_Y        3
+    #define LCD_LEFT_X          1
+    #define LCD_LEFT_Y          2
+#endif
 
 
 extern uint8_t ScrWidth;       // ширина и высота экрана
 extern uint8_t ScrHeight;
+extern uint8_t granHeight;
+extern lcd_orientation_t orientation;
 
-// call before initializing any SPI devices
 
-void ST7735_Init(void);
+void lcd_Init(void);
 
-static __inline uint8_t getScreenWidth(void) { return ScrWidth; }
-static __inline uint8_t getScreenHeight(void) { return ScrHeight; }
+static __inline uint8_t lcd_GetScreenWidth(void) { return ScrWidth; }
+static __inline uint8_t lcd_GetScreenHeight(void) { return ScrHeight; }
+static __inline uint8_t lcd_GetGranHeight(void) { return granHeight; }
+static __inline lcd_orientation_t lcd_GetOrientation(void) { return orientation; }
 
 void lcd_SetScrollArea(uint16_t tfa, uint16_t bfa);
-void lcd_SetRotation(uint8_t m);
-void lcd_ColorSpace(uint8_t cspace);
+void lcd_SetScrollStart(uint16_t line);
+
+void lcd_SetOrientation(lcd_orientation_t m);
+void lcd_ColorSpace(colorspace_t cspace);
 void lcd_SleepMode(char mode);
 uint16_t lcd_rgb2col(uint8_t r, uint8_t g, uint8_t b);
 void lcd_col2rgb(uint16_t col, uint8_t *r, uint8_t *g, uint8_t *b);
@@ -285,7 +160,6 @@ void lcd_Rect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color);
 void lcd_RectThick(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t tx, uint8_t ty, uint16_t color);
 
 
-void drawDataStart(uint8_t x, uint8_t y, uint8_t w, uint8_t h);
-void drawDataFinish(void);
-void drawDataNextW(uint16_t d);
-
+void lcd_DrawDataStart(uint8_t x, uint8_t y, uint8_t w, uint8_t h);
+void lcd_DrawDataFinish(void);
+void lcd_DrawDataNextW(uint16_t d);

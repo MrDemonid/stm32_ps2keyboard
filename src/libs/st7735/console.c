@@ -8,37 +8,59 @@
 #include "text.h"
 
 static int curX, curY;
-static int width, height;
 static uint16_t color;
 static uint16_t background;
+static uint16_t scroll_y;
+
+
+/*
+ * Прокрутка экрана вверх на одну строку.
+ */
+static void scroll_up(void) {
+    scroll_y += getFontHeight();
+    if (scroll_y >= lcd_GetGranHeight())
+        scroll_y -= lcd_GetGranHeight();
+
+    lcd_SetScrollStart(scroll_y);
+
+    // очистить новую нижнюю строку
+    uint16_t y = (scroll_y + lcd_GetScreenHeight() - getFontHeight()) % lcd_GetGranHeight();
+    lcd_FillRect(0, y, lcd_GetScreenWidth(), getFontHeight(), background);
+}
+
 
 static bool isOutY() {
-    return curY > height - getFontHeight();
+    return curY > lcd_GetScreenHeight() - getFontHeight();
 }
 
 void con_init(void) {
+    lcd_SetOrientation(LCD_LANDSCAPE_LEFT);
+
     if (!font_current.installed) {
         selectFont(FONT_8x12);
     }
-    curX = curY = 0;
-    width = getScreenWidth();
-    height = getScreenHeight();
     color = COLOR_WHITE;
-    background = COLOR_BLACK;
+    background = COLOR_BLUE;
+    lcd_SetScrollArea(0, 0);        // вся область экрана доступна для скролла
     con_clear();
 }
 
 void con_clear(void) {
+    curX = curY = 0;
+    scroll_y = 0;
     lcd_FillScreen(background);
 }
 
 
-static bool next_line(void) {
+static void next_line(void) {
     curX = 0;
-    curY += getFontHeight();
-    if (isOutY())
-        return false;
-    return true;
+
+    if (curY + getFontHeight() >= lcd_GetScreenHeight()) {
+        scroll_up();
+        curY = lcd_GetScreenHeight() - getFontHeight();
+    } else {
+        curY += getFontHeight();
+    }
 }
 
 size_t con_write(const char* buf, size_t len) {
@@ -49,11 +71,10 @@ size_t con_write(const char* buf, size_t len) {
     while (len--) {
         char curChar = *buf++;
         count++;
-        switch (*buf)
+        switch (curChar)
             {
             case '\n':
-                if (!next_line())
-                    return count;
+                next_line();
                 break;
 
             case '\r':
@@ -62,17 +83,18 @@ size_t con_write(const char* buf, size_t len) {
 
             case '\t':
                 curX += getCharWidth(' ') * TAB_SIZE;
-                if (curX >= width) {
-                    if (!next_line())
-                        return count;
+                if (curX >= lcd_GetScreenWidth()) {
+                    next_line();
                 }
                 break;
 
             default:
-                curX += fillCharXY(curX, curY, curChar, color, background);
-                if (curX >= width) {
-                    if (!next_line())
-                        return count;
+                uint16_t realY = curY + scroll_y;
+                if (realY >= lcd_GetGranHeight())
+                    realY -= lcd_GetGranHeight();
+                curX += fillCharXY(curX, realY, curChar, color, background);
+                if (curX >= lcd_GetScreenWidth()) {
+                    next_line();
                 }
         }
     }

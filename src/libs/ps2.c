@@ -143,7 +143,7 @@ void ps2_init()
     ps2_gpio_init();
 
     bit_index_rcv  = 0;
-    rcv_last_ms = time_ms();
+    rcv_last_ms = tick_ms();
     keySwitchFlags = 0;                 // индикаторы погашены
 
     // инициализация буфера и декодировщика скан-кодов
@@ -157,7 +157,7 @@ void ps2_init()
 // TODO: найти точные таймауты!!!
 void ps2_send_byte(uint8_t cmd)
 {
-    while (time_ms() - rcv_last_ms < 20) {}
+    while (tick_ms() - rcv_last_ms < 20) {}
     __disable_irq();
     bit_index_send = 0xFF;              // защита от ложного входа в прерывание
     irq_mode = SENDING;
@@ -264,13 +264,13 @@ void receive_reset()
 
 void clock_update_receive(char data_state)
 {
-    if (time_ms() - rcv_last_ms > 20)
+    if (tick_ms() - rcv_last_ms > 20)
     {
         // с момента последнего вызова прошло больше 20 мсек
         // значит начинаем прием байта заново
         bit_index_rcv  = 0;
     }
-    rcv_last_ms = time_ms();
+    rcv_last_ms = tick_ms();
 
 
     switch (bit_index_rcv)
@@ -355,9 +355,9 @@ void ps2_clock_update(char clock_state, char data_state)
 void ps2_sendcmd(uint8_t cmd)
 {
     ps2_send_byte(cmd);
-    uint32_t start = time_ms();
+    uint32_t start = tick_ms();
     // ждем результата посылки
-    while (send_ack == 0xFF && time_ms()-start < 40);
+    while (send_ack == 0xFF && tick_ms()-start < 40);
 }
 
 

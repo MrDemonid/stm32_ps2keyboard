@@ -49,11 +49,11 @@ void init_hardware(void) {
     SetSysClockTo72();
     // инициализируем счетчик таймера и DWT (для точных микросекундных задержек)
     timebase_init();
-    dwt_init();
+    timebase_init();
     // и инициализируем UART
     uart_init();
     // инициализируем дисплей
-    ST7735_Init();
+    lcd_Init();
     con_init();
     // отключаем буферизацию стандартного вывода, поскольку используем UART
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -76,13 +76,13 @@ void init_hardware(void) {
 void loop_keyboard(void)
 {
     uint16_t lastFlags = ps2_getflags();
-    uint32_t lastTick = time_ms();
+    uint32_t lastTick = tick_ms();
 
     while (1)
     {
-        if (time_ms() - lastTick > 1000) {
+        if (tick_ms() - lastTick > 1000) {
             GPIO_SWITCH(LED_PORT, LED_PIN);
-            lastTick = time_ms();
+            lastTick = tick_ms();
         }
         uint16_t flags = ps2_getflags();
         if (lastFlags != flags) {

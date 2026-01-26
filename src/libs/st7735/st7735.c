@@ -2,11 +2,12 @@
 #include "stm32f103xb.h"
 #include <stdint.h>
 #include "st7735.h"
-
 #include "../timebase.h"
 
+/****************************/
 
-#define DELAY 0x80
+#define CMD_DELAY_MS 0x80
+#define CMD_END      0xFF
 
 /****************************/
 
@@ -33,6 +34,7 @@
 #define ST7735_VSCLDEF 0x33     // Vertical Scroll Definition
 #define ST7735_COLMOD  0x3A
 #define ST7735_MADCTL  0x36
+#define ST7735_VSCSAD  0x37
 
 #define ST7735_FRMCTR1 0xB1
 #define ST7735_FRMCTR2 0xB2
@@ -58,35 +60,22 @@
 #define ST7735_GMCTRN1 0xE1
 
 
-#ifndef _swap_int16_t
-#define _swap_int16_t(a, b) { int16_t t = a; a = b; b = t; }
-#endif
-
-#ifndef abs
-#define abs(x)                           ((x < 0) ? (-x) : x)
-#endif
-
-//#define MAX(a,b)                         (a < b) ? (b) : a
-//#define MIN(a,b)                         (a < b) ? (a) : b
-
-
-uint8_t rotation;       // ориентация экрана
-uint8_t MadctrlData;    //
-uint8_t ScrWidth;       // ширина и высота экрана
+lcd_orientation_t orientation;       // ориентация экрана
+uint8_t MadctrlData;
+uint8_t ScrWidth;                   // ширина и высота экрана
 uint8_t ScrHeight;
-uint8_t ColSpace;       // 0 - rgb, >0 - bgr
+colorspace_t ColSpace;
 uint8_t sleep;
 uint8_t deltaX, deltaY; // смещение координат для некоторых дисплеев
-
+uint8_t granHeight;
 
 
 // based on Adafruit ST7735 library for Arduino
 static const uint8_t
-  init_cmds1[] = {            // Init for 7735R, part 1 (red or green tab)
-    15,                       // 15 commands in list:
-    ST7735_SWRESET,   DELAY,  //  1: Software reset, 0 args, w/delay
+  init_cmds[] = {            // Init for 7735R, part 1 (red or green tab)
+    ST7735_SWRESET,   CMD_DELAY_MS,  //  1: Software reset, 0 args, w/delay
       150,                    //     150 ms delay
-    ST7735_SLPOUT ,   DELAY,  //  2: Out of sleep mode, 0 args, w/delay
+    ST7735_SLPOUT ,   CMD_DELAY_MS,  //  2: Out of sleep mode, 0 args, w/delay
       255,                    //     500 ms delay
     ST7735_FRMCTR1, 3      ,  //  3: Frame rate ctrl - normal mode, 3 args:
       0x01, 0x2C, 0x2D,       //     Rate = fosc/(1x2+40) * (LINE+2C+2D)
@@ -117,34 +106,28 @@ static const uint8_t
     ST7735_MADCTL , 1      ,  // 14: Memory access control (directions), 1 arg:
         8,                    //     row addr/col addr, bottom to top refresh
     ST7735_COLMOD , 1      ,  // 15: set color mode, 1 arg, no delay:
-      0x05 },                 //     16-bit color
+      0x05,                   //     16-bit color
 
 #if (defined(ST7735_IS_128X128) || defined(ST7735_IS_160X128))
-  init_cmds2[] = {            // Init for 7735R, part 2 (1.44" display)
-    2,                        //  2 commands in list:
     ST7735_CASET  , 4      ,  //  1: Column addr set, 4 args, no delay:
       0x00, 0x00,             //     XSTART = 0
       0x00, 0x7F,             //     XEND = 127
     ST7735_RASET  , 4      ,  //  2: Row addr set, 4 args, no delay:
       0x00, 0x00,             //     XSTART = 0
-      0x00, 0x7F },           //     XEND = 127
+      0x00, 0x7F,             //     XEND = 127
 //      0x00, 0x9F },           //     XEND = 127
 #endif // ST7735_IS_128X128
 
 #ifdef ST7735_IS_160X80
-  init_cmds2[] = {            // Init for 7735S, part 2 (160x80 display)
-    3,                        //  3 commands in list:
     ST7735_CASET  , 4      ,  //  1: Column addr set, 4 args, no delay:
       0x00, 0x00,             //     XSTART = 0
       0x00, 0x4F,             //     XEND = 79
     ST7735_RASET  , 4      ,  //  2: Row addr set, 4 args, no delay:
       0x00, 0x00,             //     XSTART = 0
       0x00, 0x9F ,            //     XEND = 159
-    ST7735_INVON, 0 },        //  3: Invert colors
+    ST7735_INVON, 0 ,         //  3: Invert colors
 #endif
 
-  init_cmds3[] = {            // Init for 7735R, part 3 (red or green tab)
-    4,                        //  4 commands in list:
     ST7735_GMCTRP1, 16      , //  1: Magical unicorn dust, 16 args, no delay:
       0x02, 0x1c, 0x07, 0x12,
       0x37, 0x32, 0x29, 0x2d,
@@ -155,10 +138,13 @@ static const uint8_t
       0x2E, 0x2C, 0x29, 0x2D,
       0x2E, 0x2E, 0x37, 0x3F,
       0x00, 0x00, 0x02, 0x10,
-    ST7735_NORON  ,    DELAY, //  3: Normal display on, no args, w/delay
+    ST7735_NORON  ,    CMD_DELAY_MS, //  3: Normal display on, no args, w/delay
       10,                     //     10 ms delay
-    ST7735_DISPON ,    DELAY, //  4: Main screen turn on, no args w/delay
-      100 };                  //     100 ms delay
+    ST7735_DISPON ,    CMD_DELAY_MS, //  4: Main screen turn on, no args w/delay
+      100,                  //     100 ms delay
+    CMD_END
+  };
+
 
 // выбор дисплея на линии
 #define lcd_Select()        (GPIO_RESET(ST7735_CS_PORT, ST7735_CS_PIN))
@@ -173,56 +159,61 @@ void lcd_Reset()
 {
     lcd_Select();
     GPIO_RESET(ST7735_RST_PORT, ST7735_RST_PIN);
-    delay_ms(5);
+    bsp_delay_ms(5);
     GPIO_SET(ST7735_RST_PORT, ST7735_RST_PIN);
     lcd_UnSelect();
 }
 
-static inline void spi_write8(uint8_t data)
+static inline void spi_write_command(uint8_t data)
 {
     while (!(SPI_PORT->SR & SPI_SR_TXE)) {}
     *(volatile uint8_t *)&SPI_PORT->DR = data;
     // RXNE нужен только для обычного SPI, не для однонаправленного!
     // while (!(SPI_PORT->SR & SPI_SR_RXNE)) {}
     // (void)SPI_PORT->DR;
+
+    // ждем завершения отправки
     while (SPI_PORT->SR & SPI_SR_BSY) {}
 }
 
-void lcd_flush(void)
+static inline void spi_write_data(uint8_t data)
+{
+    // ждем свободного буфера передатчика
+    while (!(SPI_PORT->SR & SPI_SR_TXE)) {}
+    *(volatile uint8_t *)&SPI_PORT->DR = data;
+}
+
+void spi_flush(void)
 {
     while (SPI_PORT->SR & SPI_SR_BSY) {}
 }
 
-
-void lcd_spi_write(uint8_t data)
-{
-    lcd_Select();
-    spi_write8(data);
-    lcd_UnSelect();
-}
-
-void lcd_spi_write_fast(uint8_t data)
-{
-    spi_write8(data);
-}
 
 void lcd_command(uint8_t cmd)
 {
     lcd_CmdMode();
-    lcd_spi_write(cmd);
+    lcd_Select();
+    spi_write_command(cmd);
+    lcd_UnSelect();
 }
 
 void lcd_data(uint8_t data)
 {
     lcd_DataMode();
-    lcd_spi_write(data);
+    lcd_Select();
+    spi_write_data(data);
+    spi_flush();
+    lcd_UnSelect();
 }
 
 void lcd_data_w(uint16_t data)
 {
     lcd_DataMode();
-    lcd_spi_write(data >> 8);
-    lcd_spi_write(data & 0xFF);
+    lcd_Select();
+    spi_write_data(data >> 8);
+    spi_write_data(data & 0xFF);
+    spi_flush();
+    lcd_UnSelect();
 }
 
 void lcd_data_array(uint8_t *data, uint16_t size)
@@ -231,29 +222,31 @@ void lcd_data_array(uint8_t *data, uint16_t size)
     lcd_Select();
     while (size)
     {
-        lcd_spi_write_fast(*data);
+        spi_write_data(*data);
         data++;
         size--;
     }
+    spi_flush();
     lcd_UnSelect();
 }
 
 
-void ST7735_ExecuteCommandList(const uint8_t *addr)
+void lcd_InitDisplay(const uint8_t *addr)
 {
-    uint8_t numCommands, numArgs;
+    uint8_t numArgs;
     uint16_t ms;
 
-    numCommands = *addr++;
-    while (numCommands--)
+    lcd_Reset();
+
+    while (*addr != CMD_END)
     {
         uint8_t cmd = *addr++;
         lcd_command(cmd);
 
         numArgs = *addr++;
         // If high bit set, delay follows args
-        ms = numArgs & DELAY;
-        numArgs &= ~DELAY;
+        ms = numArgs & CMD_DELAY_MS;
+        numArgs &= ~CMD_DELAY_MS;
         if(numArgs) {
             lcd_data_array((uint8_t*)addr, numArgs);
             addr += numArgs;
@@ -263,17 +256,17 @@ void ST7735_ExecuteCommandList(const uint8_t *addr)
             ms = *addr++;
             if (ms == 255)
                 ms = 500;
-            delay_ms(ms);
+            bsp_delay_ms(ms);
         }
     }
 }
 
 
-void ST7735_InitHard()
+void lcd_InitSPI()
 {
-#if _SPI_PORT == 1
+#if SPI_PORT_LCD == 1
     RCC->APB2ENR |= RCC_APB2ENR_SPI1EN | RCC_APB2ENR_IOPAEN;
-#elif _SPI_PORT == 2
+#elif SPI_PORT_LCD == 2
     RCC->APB2ENR |= RCC_APB2ENR_IOPBEN;
     RCC->APB1ENR |= RCC_APB1ENR_SPI2EN;
 #elif _SPI_PORT == 3
@@ -283,49 +276,40 @@ void ST7735_InitHard()
     AFIO->MAPR |= AFIO_MAPR_SWJ_CFG_JTAGDISABLE;
 #endif
 
-    // Configure SPI pins
+    // Настраиваем пины
     gpio_config(SPI_GPIO_PORT, SPI_SCK_PIN, GPIO_AF_PP_50MHz);
     gpio_config(SPI_GPIO_PORT, SPI_MOSI_PIN, GPIO_AF_PP_50MHz);
     gpio_config(ST7735_CS_PORT,  ST7735_CS_PIN, GPIO_OUT_PP_50MHz);
     gpio_config(ST7735_RST_PORT, ST7735_RST_PIN, GPIO_OUT_PP_50MHz);
     gpio_config(ST7735_A0_PORT,  ST7735_A0_PIN, GPIO_OUT_PP_50MHz);
 
-    /* Disable SPI before config */
+    // Отключаем SPI на время настройки
     SPI_PORT->CR1 = 0;
     SPI_PORT->CR2 = 0;
 
-    /* SPI configuration */
+    // Настраиваем
     SPI_PORT->CR1 =
-          SPI_CR1_MSTR            /* Master mode */
-        | SPI_CR1_BR_0            /* Baudrate = fPCLK / 2 */
-        | SPI_CR1_SSM             /* Software NSS */
-        | SPI_CR1_SSI;             /* NSS = 1 */
-    // SPI_PORT->CR1   &= ~SPI_CR1_DFF;		//Формат данных 8 бит
+          SPI_CR1_MSTR              // Master mode
+        | SPI_CR1_BR_0              // Baudrate = fPCLK / 2
+        | SPI_CR1_SSM               // Software NSS
+        | SPI_CR1_SSI;              // NSS = 1
 
-    /* 1-line TX mode, MISO unused */
+    // 1-line TX mode, MISO unu
     SPI_PORT->CR1 |= SPI_CR1_BIDIMODE | SPI_CR1_BIDIOE;
-    /* Enable SPI */
+    // Enable SPI
     SPI_PORT->CR1 |= SPI_CR1_SPE;
 }
 
 
-void ST7735_Init()
+void lcd_Init()
 {
-    ColSpace = 0;         // RGB for 1.8"
-    // ColSpace = 1;         // RGB for 1.44"
+    ColSpace = COLORSPACE_RGB;
     sleep = 0;
 
+    lcd_InitSPI();
+    lcd_InitDisplay(init_cmds);
 
-    ST7735_InitHard();
-
-    lcd_Reset();
-    lcd_Select();
-    ST7735_ExecuteCommandList(init_cmds1);
-    ST7735_ExecuteCommandList(init_cmds2);
-    ST7735_ExecuteCommandList(init_cmds3);
-    lcd_UnSelect();
-
-    lcd_SetRotation(0);
+    lcd_SetOrientation(LCD_PORTRAIT);
     lcd_SetScrollArea(0, 0);
     lcd_command(ST7735_RAMWR);
 }
@@ -335,7 +319,6 @@ void lcd_SetScrollArea(uint16_t tfa, uint16_t bfa)
 {
     int16_t vsa;
 
-//    tfa += LCD_RAM_OFFSET;
     vsa = LCD_GRAMHEIGH - tfa - bfa;
     if (vsa >= 0)
     {
@@ -346,36 +329,51 @@ void lcd_SetScrollArea(uint16_t tfa, uint16_t bfa)
     }
 }
 
-void lcd_SetRotation(uint8_t m)
+
+void lcd_SetScrollStart(uint16_t line) {
+    line %= granHeight;
+
+    lcd_command(ST7735_VSCSAD);
+    lcd_data_w(line);
+}
+
+
+void lcd_SetOrientation(lcd_orientation_t m)
 {
-    rotation = m & 0x03;            // can't be higher than 3
-    switch (rotation)
+    orientation = m > LCD_LANDSCAPE_RIGHT ? LCD_PORTRAIT : m;
+
+    switch (orientation)
     {
-        case 0:
+        case LCD_PORTRAIT:
+        default:
             MadctrlData = 0b00001000; // normal
             ScrWidth  = LCD_WIDTH;
             ScrHeight = LCD_HEIGHT;   //-__OFFSET;
+            granHeight = LCD_GRAMHEIGH;
             deltaX = LCD_NORM_X;
             deltaY = LCD_NORM_Y;
             break;
-        case 1:
+        case LCD_LANDSCAPE_LEFT:
             MadctrlData = 0b01101000; // XY exchange
             ScrWidth  = LCD_HEIGHT;   //-__OFFSET;
             ScrHeight = LCD_WIDTH;
+            granHeight = LCD_GRAMWIDTH;
             deltaX = LCD_LEFT_X;
             deltaY = LCD_LEFT_Y;
             break;
-        case 2:
+        case LCD_PORTRAIT_INVERTED:
             MadctrlData = 0b11001000; // X-Y-Mirror
             ScrWidth  = LCD_WIDTH;
             ScrHeight = LCD_HEIGHT;   //-__OFFSET;
+            granHeight = LCD_GRAMHEIGH;
             deltaX = LCD_UPSIDE_X;
             deltaY = LCD_UPSIDE_Y;
             break;
-        case 3:
+        case LCD_LANDSCAPE_RIGHT:
             MadctrlData = 0b10101000; // X-Y Exchange, Y-Mirror
             ScrWidth  = LCD_HEIGHT;
             ScrHeight = LCD_WIDTH;   //-__OFFSET;
+            granHeight = LCD_GRAMWIDTH;
             deltaX = LCD_RIGHT_X;
             deltaY = LCD_RIGHT_Y;
             break;
@@ -386,21 +384,15 @@ void lcd_SetRotation(uint8_t m)
 }
 
 
-
-/*
-Colorspace selection:
-0: RGB
-1: GBR
-*/
-void lcd_ColorSpace(uint8_t cspace)
+void lcd_ColorSpace(colorspace_t cspace)
 {
-    if (cspace == 0)
+    if (cspace == COLORSPACE_GBR)
     {
-        MadctrlData &= ~(1 << 3);
-        ColSpace = 0;
+        MadctrlData |= (1 << 3);    // COLORSPACE_GBR
+        ColSpace = COLORSPACE_GBR;
     } else {
-        MadctrlData |= (1 << 3);
-        ColSpace = 1;
+        MadctrlData &= ~(1 << 3);
+        ColSpace = COLORSPACE_RGB;
     }
 }
 
@@ -412,13 +404,13 @@ void lcd_SleepMode(char mode)
             return;                 //already sleeping
         sleep = 1;
         lcd_command(ST7735_SLPIN);
-        delay_ms(5);                //needed
+        bsp_delay_ms(5);                //needed
     } else {
         if (sleep == 0)
             return;                 //Already awake
         sleep = 0;
         lcd_command(ST7735_SLPOUT);
-        delay_ms(120);              //needed
+        bsp_delay_ms(120);              //needed
     }
 }
 
@@ -460,22 +452,23 @@ void lcd_SetAddrWindow(uint8_t x0, uint8_t y0, uint8_t x1, uint8_t y1)
 
 
 
-void drawDataStart(uint8_t x, uint8_t y, uint8_t w, uint8_t h)
+void lcd_DrawDataStart(uint8_t x, uint8_t y, uint8_t w, uint8_t h)
 {
     lcd_SetAddrWindow(x, y, x+w-1, y+h);
     lcd_DataMode();
     lcd_Select();
 }
 
-void drawDataFinish(void)
+void lcd_DrawDataFinish(void)
 {
+    spi_flush();
     lcd_UnSelect();
 }
 
-void drawDataNextW(uint16_t d)
+void lcd_DrawDataNextW(uint16_t d)
 {
-    lcd_spi_write_fast(d >> 8);
-    lcd_spi_write_fast(d & 0xFF);
+    spi_write_data(d >> 8);
+    spi_write_data(d & 0xFF);
 }
 
 
@@ -488,16 +481,13 @@ void drawDataNextW(uint16_t d)
 +----------------------------------------------------------------------------+
 */
 
-// #define boundaryCheck
 
-#ifndef NoBoundaryCheck
 char boundaryCheck(uint16_t x, uint16_t y)
 {
     if ((x >= ScrWidth) || (y >= ScrHeight))
         return -1;
     return 0;
 }
-#endif
 
 
 void lcd_Pixel(uint8_t x, uint8_t y, uint16_t color)
@@ -519,14 +509,14 @@ void lcd_FillRect(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint16_t color)
         w = ScrWidth  - x;
     if ((y + h - 1) >= ScrHeight)
         h = ScrHeight - y;
-    drawDataStart(x, y, w, h);
+    lcd_DrawDataStart(x, y, w, h);
     size = (uint16_t) w * (uint16_t) h;
     while (size)
     {
-        drawDataNextW(color);
+        lcd_DrawDataNextW(color);
         size--;
     }
-    drawDataFinish();
+    lcd_DrawDataFinish();
 }
 
 
@@ -534,12 +524,12 @@ void lcd_FillScreen(uint16_t color)
 {
     uint16_t px;
 
-    drawDataStart(0x00, 0x00, ScrWidth, ScrHeight);
+    lcd_DrawDataStart(0x00, 0x00, ScrWidth, ScrHeight);
     for (px = 0; px < ScrWidth * ScrHeight; px++)
     {
-        drawDataNextW(color);
+        lcd_DrawDataNextW(color);
     }
-    drawDataFinish();
+    lcd_DrawDataFinish();
 }
 
 
@@ -551,14 +541,14 @@ void lcd_DrawBitmap(uint8_t x, uint8_t y, const uint16_t* bmp)
     w = *p++;
     h = *p++;
     size = w * h;
-    drawDataStart(x, y, w, h);
+    lcd_DrawDataStart(x, y, w, h);
     while (size)
     {
-        drawDataNextW(*p);
+        lcd_DrawDataNextW(*p);
         p++;
         size--;
     }
-    drawDataFinish();
+    lcd_DrawDataFinish();
 }
 
 
@@ -576,26 +566,6 @@ void lcd_Line(int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint16_t color)
     dY = y1-y0;
     dXsym = (dX > 0) ? 1 : -1;
     dYsym = (dY > 0) ? 1 : -1;
-
-    /*
-    if (dX == 0)
-    {
-        if (y1 > y0)
-            ST7735_VLine(x0, y0, y1, color);
-        else
-            ST7735_VLine(x0, y1, y0, color);
-
-        return;
-    }
-    if (dY == 0)
-    {
-        if (x1 > x0)
-            ST7735_HLine(x0, x1, y0, color);
-        else
-            ST7735_HLine(x1, x0, y0, color);
-        return;
-    }
-    */
 
     dX *= dXsym;
     dY *= dYsym;
@@ -644,12 +614,12 @@ void lcd_VLine(uint8_t x, uint8_t y, uint8_t len, uint16_t color)
 
     if ((y+len-1) >= ScrHeight)
         len = ScrHeight-y;
-    drawDataStart(x, y, 1, len);
+    lcd_DrawDataStart(x, y, 1, len);
     while (len--)
     {
-        drawDataNextW(color);
+        lcd_DrawDataNextW(color);
     }
-    drawDataFinish();
+    lcd_DrawDataFinish();
 }
 
 void lcd_HLine(uint8_t x, uint8_t y, uint8_t len, uint16_t color)
@@ -660,12 +630,12 @@ void lcd_HLine(uint8_t x, uint8_t y, uint8_t len, uint16_t color)
     if ((x+len-1) >= ScrWidth)
         len = ScrWidth - x;
 
-    drawDataStart(x, y, len, 1);
+    lcd_DrawDataStart(x, y, len, 1);
     while (len--)
     {
-        drawDataNextW(color);
+        lcd_DrawDataNextW(color);
     }
-    drawDataFinish();
+    lcd_DrawDataFinish();
 }
 
 void lcd_FillCircle(uint8_t x, uint8_t y, uint8_t radius, uint16_t color)
@@ -762,9 +732,3 @@ void lcd_RectThick(uint8_t x, uint8_t y, uint8_t w, uint8_t h, uint8_t tx, uint8
     lcd_FillRect(x, y+ty, tx, h-ty-ty, color);
     lcd_FillRect(x+w-tx, y+ty, tx, h-ty-ty, color);
 }
-
-
-
-
-#ifdef _GR_PRIMITIVES_
-#endif
