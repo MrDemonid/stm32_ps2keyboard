@@ -454,7 +454,7 @@ void lcd_SetAddrWindow(uint8_t x0, uint8_t y0, uint8_t x1, uint8_t y1)
 
 void lcd_DrawDataStart(uint8_t x, uint8_t y, uint8_t w, uint8_t h)
 {
-    lcd_SetAddrWindow(x, y, x+w-1, y+h);
+    lcd_SetAddrWindow(x, y, x+w-1, y+h-1);
     lcd_DataMode();
     lcd_Select();
 }

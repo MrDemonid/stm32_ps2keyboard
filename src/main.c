@@ -84,6 +84,13 @@ void loop_keyboard(void)
             GPIO_SWITCH(LED_PORT, LED_PIN);
             lastTick = tick_ms();
         }
+        if (btn_pressed()) {
+            lcd_SetOrientation(lcd_GetOrientation() + 1);
+            con_clear();
+            printf("Orient: %d\n", lcd_GetOrientation() * 90);
+            while (btn_pressed()) {}
+            bsp_delay_ms(30);       // anti дребезг
+        }
         uint16_t flags = ps2_getflags();
         if (lastFlags != flags) {
             if ((flags & (FL_SCROLLLOCK|FL_NUMLOCK|FL_CAPSLOCK)) != (lastFlags & (FL_SCROLLLOCK|FL_NUMLOCK|FL_CAPSLOCK)))
